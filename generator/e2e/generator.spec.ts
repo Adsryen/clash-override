@@ -6,30 +6,34 @@ test.beforeEach(async ({ page }) => {
   await page.reload()
 })
 
-test('loads the workbench and manages a built-in source rule', async ({ page }) => {
-  await expect(page.getByRole('heading', { name: 'Clash Override' })).toBeVisible()
+test('loads the V2 workbench and manages a built-in source rule', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.getByRole('heading', { name: '概览', level: 1 })).toBeVisible()
   await expect(page.getByRole('button', { name: '脚本内容' })).toHaveCount(0)
   await page.getByRole('button', { name: '规则', exact: true }).click()
   await page.getByRole('button', { name: '打开脚本预览' }).click()
 
-  await page.getByText('内置规则（6 项）').click()
-  await page.getByText('编辑规则 direct').click()
+  await page.getByRole('button', { name: '编辑规则 direct' }).click()
   const directTarget = page.getByRole('textbox', { name: '规则目标 direct' })
   await expect(directTarget).toHaveValue('DIRECT')
   await directTarget.fill('自定义直连')
   await expect(page.getByTestId('script-preview')).toContainText('"target":"自定义直连"')
 
+  await page.getByRole('button', { name: '编辑规则 downloadApps' }).click()
   await page.getByRole('button', { name: '禁用内置规则 downloadApps' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '禁用内置规则', exact: true }).click()
   await expect(page.getByRole('button', { name: '恢复内置规则 downloadApps' })).toBeVisible()
-  await page.screenshot({ path: '../.github/screenshots/generator-desktop.png', fullPage: true })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.screenshot({ path: '../.github/screenshots/generator-desktop.png' })
 })
 
 test('adds a source rule set and links it from a rule', async ({ page }) => {
-  await page.getByRole('button', { name: '规则', exact: true }).click()
-  await page.getByRole('button', { name: '打开脚本预览' }).click()
+  await page.getByRole('button', { name: '规则集', exact: true }).click()
   await page.getByRole('textbox', { name: '规则集名称' }).fill('gaming')
   await page.getByRole('button', { name: '添加规则集' }).click()
   await page.getByRole('textbox', { name: '规则集地址 gaming' }).fill('https://example.com/gaming.list')
+  await page.getByRole('button', { name: '规则', exact: true }).click()
+  await page.getByRole('button', { name: '打开脚本预览' }).click()
   await page.getByRole('textbox', { name: '规则名称' }).fill('gamingSites')
   await page.getByRole('button', { name: '添加规则', exact: true }).click()
   await page.getByRole('checkbox', { name: '规则集 gaming gamingSites' }).check()
@@ -45,6 +49,7 @@ test('keeps source rule changes after a reload and downloads a script', async ({
   await page.getByRole('textbox', { name: '域名后缀 localSites' }).fill('example.com')
   await page.reload()
   await page.getByRole('button', { name: '规则', exact: true }).click()
+  await page.getByRole('button', { name: '编辑规则 localSites' }).click()
   await page.getByRole('button', { name: '打开脚本预览' }).click()
   await expect(page.getByRole('textbox', { name: '域名后缀 localSites' })).toHaveValue('example.com')
 
@@ -90,11 +95,58 @@ test('keeps the source rule management view usable on mobile without overflow', 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
   await page.getByRole('combobox', { name: '切换配置分组' }).selectOption('rules')
-  await expect(page.getByRole('heading', { name: '规则', level: 3 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '规则', level: 1 })).toBeVisible()
   await page.getByRole('button', { name: '打开脚本预览' }).click()
   await expect(page.getByTestId('script-preview')).toBeVisible()
 
-  const metrics = await page.evaluate(() => ({ viewport: window.innerWidth, scrollWidth: document.documentElement.scrollWidth }))
+  const metrics = await page.evaluate(() => ({
+    viewport: window.innerWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }))
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.viewport)
+  await page.getByRole('button', { name: '关闭预览' }).click()
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: '../.github/screenshots/generator-mobile.png', fullPage: true })
+})
+
+test('tests and publishes to a user-owned WebDAV without CORS errors', async ({ page }) => {
+  const uploadUrl = 'https://openlist.example.com/dav/clash-override/global_script.js'
+  const readUrl = 'https://openlist.example.com/p/clash-override/global_script.js'
+  const corsHeaders = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  }
+
+  await page.route('https://openlist.example.com/**', async (route) => {
+    const request = route.request()
+    if (request.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: corsHeaders })
+      return
+    }
+    if (request.method() === 'PUT') {
+      await route.fulfill({ status: 201, headers: corsHeaders })
+      return
+    }
+    if (request.url() === readUrl) {
+      await route.fulfill({
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'text/plain; charset=utf-8' },
+        body: '/** @clash-override-generator:{"version":1} */\nconst generatorConfig = {}\n',
+      })
+      return
+    }
+    await route.fulfill({ status: 404, headers: corsHeaders })
+  })
+
+  await page.getByRole('button', { name: 'WebDAV 外链' }).click()
+  await page.getByLabel('WebDAV 上传地址').fill(uploadUrl)
+  await page.getByLabel('用户名').fill('publisher')
+  await page.getByLabel('应用密码', { exact: true }).fill('app-password')
+  await page.getByLabel('Clash 读取地址').fill(readUrl)
+  await page.getByRole('button', { name: '测试并发布', exact: true }).click()
+
+  await expect(page.getByText('已连接并已发布')).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('连接成功，脚本已发布到你的 WebDAV')
+  await expect(page.getByText(readUrl)).toBeVisible()
 })

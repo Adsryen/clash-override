@@ -408,6 +408,26 @@ describe('App', () => {
     expect(screen.getByText('还没有保存预设')).toBeVisible()
   })
 
+  it('selects a saved preset by clicking its list row and then loads it', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: '本地预设' }))
+    const presetInput = screen.getByLabelText('预设名称')
+    await user.type(presetInput, 'First')
+    await user.click(screen.getByRole('button', { name: '保存预设' }))
+    await user.type(presetInput, 'Second')
+    await user.click(screen.getByRole('button', { name: '保存预设' }))
+
+    const firstRow = screen.getByRole('button', { name: /^First/ })
+    expect(firstRow).toHaveAttribute('aria-pressed', 'false')
+    await user.click(firstRow)
+    expect(firstRow).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByRole('button', { name: '加载预设' }))
+    expect(screen.getByRole('status')).toHaveTextContent('已加载 First')
+  })
+
   it('copies, downloads, and compresses the current generated script', async () => {
     const user = userEvent.setup()
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)

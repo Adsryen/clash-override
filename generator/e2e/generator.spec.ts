@@ -1,4 +1,16 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function clickVisualToggle(page: Page, checkboxName: string): Promise<void> {
+  const checkbox = page.getByRole('checkbox', { name: checkboxName, exact: true })
+  const before = await checkbox.isChecked()
+  const label = checkbox.locator('xpath=ancestor::label[1]')
+  const visual = label.locator('.switch, .checkbox, .inline-check-box').first()
+  await visual.scrollIntoViewIfNeeded()
+  const box = await visual.boundingBox()
+  if (!box) throw new Error(`关卡 ${checkboxName} 的可见控件未找到`)
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(checkbox).toHaveJSProperty('checked', !before)
+}
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/clash-override/')
@@ -36,7 +48,7 @@ test('adds a source rule set and links it from a rule', async ({ page }) => {
   await page.getByRole('button', { name: '打开脚本预览' }).click()
   await page.getByRole('textbox', { name: '规则名称' }).fill('gamingSites')
   await page.getByRole('button', { name: '添加规则', exact: true }).click()
-  await page.getByRole('checkbox', { name: '规则集 gaming gamingSites' }).check()
+  await clickVisualToggle(page, '规则集 gaming gamingSites')
 
   await expect(page.getByTestId('script-preview')).toContainText('https://example.com/gaming.list')
   await expect(page.getByTestId('script-preview')).toContainText('"ruleSets":["gaming"]')
@@ -69,7 +81,11 @@ test('imports and exports configuration files', async ({ page }) => {
   const configPath = await download.path()
 
   await appleToggle.check()
-  await page.getByLabel('导入配置').setInputFiles(configPath ?? '')
+  const fileChooserPromise = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '文件操作' }).click()
+  await page.getByRole('menuitem', { name: '导入配置' }).click()
+  const fileChooser = await fileChooserPromise
+  await fileChooser.setFiles(configPath ?? '')
   await expect(appleToggle).not.toBeChecked()
 })
 
@@ -107,6 +123,46 @@ test('keeps the source rule management view usable on mobile without overflow', 
   await page.getByRole('button', { name: '关闭预览' }).click()
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: '../.github/screenshots/generator-mobile.png', fullPage: true })
+
+  await page.getByRole('combobox', { name: '切换配置分组' }).selectOption('regions')
+  await expect(page.getByRole('heading', { name: '地区偏好', level: 1 })).toBeVisible()
+  await clickVisualToggle(page, '自动识别地区节点')
+  await expect(page.getByRole('checkbox', { name: '自动识别地区节点' })).not.toBeChecked()
+})
+
+test('opens the preview from every entry and routes auxiliary controls', async ({ page }) => {
+  await page.getByRole('button', { name: '展开脚本预览' }).click()
+  await expect(page.getByTestId('script-preview')).toBeVisible()
+  await page.getByRole('button', { name: '关闭预览' }).click()
+
+  await page.getByRole('button', { name: '展开脚本终端' }).click()
+  await expect(page.getByTestId('script-preview')).toBeVisible()
+  await page.getByRole('button', { name: '关闭预览' }).click()
+
+  await page.getByRole('button', { name: '继续调整配置 →' }).click()
+  await expect(page.getByRole('heading', { name: '站点分流', level: 1 })).toBeVisible()
+  await page.getByRole('button', { name: '打开脚本预览' }).click()
+  await page.getByRole('button', { name: '发布到 WebDAV' }).click()
+  await expect(page.getByRole('heading', { name: 'WebDAV 外链', level: 1 })).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('请先连接 WebDAV，再发布脚本')
+  await page.getByRole('button', { name: '关闭提示' }).click()
+  await page.getByRole('button', { name: '关闭预览' }).click()
+
+  await page.getByRole('button', { name: '查看填写示例 ↗' }).click()
+  const guide = page.getByRole('dialog')
+  await expect(guide).toContainText('OpenList / WebDAV 接入指南')
+  await guide.getByRole('button', { name: '知道了' }).click()
+
+  await page.getByRole('button', { name: '规则', exact: true }).click()
+  await page.getByRole('button', { name: '编辑规则 direct' }).click()
+  await page.getByRole('combobox', { name: '常用策略组 direct' }).click()
+  await page.getByRole('option', { name: '日本网站', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: '规则目标 direct' })).toHaveValue('日本网站')
+  await page.getByRole('button', { name: '收起编辑' }).click()
+  await expect(page.getByRole('textbox', { name: '规则目标 direct' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: '管理规则集 →' }).click()
+  await expect(page.getByRole('heading', { name: '规则集', level: 1 })).toBeVisible()
 })
 
 test('toggles the region detection switches from the visible slider area', async ({ page }) => {
@@ -131,6 +187,54 @@ test('toggles the region detection switches from the visible slider area', async
   if (!filterBox) throw new Error('过滤高倍率节点行不可见')
   await page.mouse.click(filterBox.x + filterBox.width - 30, filterBox.y + 18)
   await expect(page.getByRole('checkbox', { name: '过滤高倍率节点' })).not.toBeChecked()
+})
+
+test('checks every visible switch and navigation reset with real pointer clicks', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  for (const name of ['启用覆写', '自动测速', 'DNS 覆写']) {
+    await clickVisualToggle(page, name)
+  }
+
+  await page.getByRole('button', { name: '运行方式', exact: true }).click()
+  for (const name of ['启用覆写', '自动测速', 'DNS 覆写']) {
+    await clickVisualToggle(page, name)
+  }
+
+  await page.getByRole('button', { name: '站点分流', exact: true }).click()
+  const siteNames = [
+    'Apple', 'Microsoft', 'GitHub', 'Google', 'OpenAI', 'Spotify', 'YouTube',
+    '巴哈姆特', 'Netflix', 'TikTok', 'Disney+', 'Pixiv', 'HBO', '哔哩哔哩国际',
+    'TVB', 'Hulu', 'Prime Video', 'Telegram', 'LINE', 'WhatsApp', '游戏',
+    '分析与跟踪', '广告拦截',
+  ]
+  for (const name of siteNames) {
+    await clickVisualToggle(page, name)
+  }
+
+  for (const group of ['基础服务', '流媒体', '通信与游戏', '网络维护']) {
+    const clearButton = page.getByRole('button', { name: `清空${group}` })
+    if (!(await clearButton.isEnabled())) continue
+    await clearButton.click()
+    const closeToast = page.getByRole('button', { name: '关闭提示' })
+    if (await closeToast.count()) await closeToast.click()
+  }
+  await expect(page.getByRole('heading', { name: '尚未启用任何站点' })).toBeVisible()
+  await page.getByRole('button', { name: '恢复默认 · 启用 11 项' }).click()
+  await expect(page.getByRole('checkbox', { name: 'YouTube' })).toBeChecked()
+  const closeToast = page.getByRole('button', { name: '关闭提示' })
+  if (await closeToast.count()) await closeToast.click()
+
+  await page.getByRole('button', { name: '地区偏好', exact: true }).click()
+  for (const name of ['日本网站', '香港网站', '美国网站', '俄罗斯网站', '自动识别地区节点', '过滤高倍率节点']) {
+    await clickVisualToggle(page, name)
+  }
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  await page.getByRole('button', { name: '规则', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '规则', level: 1 })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
 })
 
 test('tests and publishes to a user-owned WebDAV without CORS errors', async ({ page }) => {
@@ -164,13 +268,39 @@ test('tests and publishes to a user-owned WebDAV without CORS errors', async ({ 
   })
 
   await page.getByRole('button', { name: 'WebDAV 外链' }).click()
+  const passwordInput = page.getByLabel('应用密码', { exact: true })
+  await expect(passwordInput).toHaveAttribute('type', 'password')
+  await page.getByRole('button', { name: '显示应用密码' }).click()
+  await expect(passwordInput).toHaveAttribute('type', 'text')
+  await page.getByRole('button', { name: '隐藏应用密码' }).click()
+  await expect(passwordInput).toHaveAttribute('type', 'password')
+
   await page.getByLabel('WebDAV 上传地址').fill(uploadUrl)
   await page.getByLabel('用户名').fill('publisher')
-  await page.getByLabel('应用密码', { exact: true }).fill('app-password')
+  await passwordInput.fill('app-password')
   await page.getByLabel('Clash 读取地址').fill(readUrl)
   await page.getByRole('button', { name: '测试并发布', exact: true }).click()
 
   await expect(page.getByText('已连接并已发布')).toBeVisible()
   await expect(page.getByRole('status')).toContainText('连接成功，脚本已发布到你的 WebDAV')
   await expect(page.getByText(readUrl)).toBeVisible()
+
+  const autoPublish = page.getByRole('checkbox', { name: '配置变化后自动发布' })
+  await expect(autoPublish).not.toBeChecked()
+  await clickVisualToggle(page, '配置变化后自动发布')
+  await expect(autoPublish).toBeChecked()
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('clash-override-generator.webdav') ?? '{}').autoPublish,
+    ),
+  ).toBe(true)
+
+  await page.getByRole('button', { name: '断开连接' }).click()
+  const disconnectDialog = page.getByRole('dialog')
+  await expect(disconnectDialog).toContainText('断开 WebDAV 连接')
+  await disconnectDialog.getByRole('button', { name: '断开并删除凭据' }).click()
+  await expect(page.getByRole('button', { name: '测试并发布', exact: true })).toBeVisible()
+  expect(
+    await page.evaluate(() => localStorage.getItem('clash-override-generator.webdav')),
+  ).toBeNull()
 })

@@ -618,6 +618,13 @@ function App() {
   function handleSectionSelect(section: WorkbenchSection) {
     setActiveSection(section)
     setIsFileMenuOpen(false)
+    if (
+      typeof window !== 'undefined' &&
+      (window.scrollY > 0 || document.documentElement.scrollTop > 0) &&
+      typeof window.scrollTo === 'function'
+    ) {
+      window.scrollTo(0, 0)
+    }
   }
 
   function updateRuleOption(key: RuleOptionKey, enabled: boolean) {

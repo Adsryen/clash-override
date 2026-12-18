@@ -130,7 +130,8 @@ p {
 .inline-check,
 .compact-switch-row,
 .setting-row,
-.region-tile {
+.region-tile,
+.detect-row {
   position: relative;
 }
 
@@ -138,7 +139,8 @@ p {
 .inline-check > .toggle-input,
 .compact-switch-row > .toggle-input,
 .setting-row .toggle-input,
-.region-tile .toggle-input {
+.region-tile .toggle-input,
+.detect-row .toggle-input {
   inset: 0;
   width: 100%;
   height: 100%;
@@ -2233,17 +2235,33 @@ p {
   gap: 12px;
   padding-bottom: 11px;
   border-bottom: 1px solid var(--border-row);
+  cursor: pointer;
+}
+
+.detect-row:hover strong {
+  color: var(--accent);
+}
+
+.detect-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.detect-desc {
+  display: block;
+  line-height: 1.55;
+}
+
+.detect-row .switch-wrap {
+  margin-top: 1px;
 }
 
 .detect-row strong {
   color: var(--heading);
   font-size: 12px;
   font-weight: 600;
-}
-
-.detect-row p {
-  margin: 3px 0 0;
-  line-height: 1.55;
 }
 
 .detection-card .notice {

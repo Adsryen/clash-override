@@ -311,9 +311,14 @@ describe('App', () => {
     expect(screen.queryByText('HK香港')).not.toBeInTheDocument()
 
     openPreview()
-    await user.click(screen.getByRole('checkbox', { name: '自动识别地区节点' }))
+    await user.click(screen.getByText('自动识别地区节点'))
+    expect(screen.getByRole('checkbox', { name: '自动识别地区节点' })).not.toBeChecked()
     expect(screen.getByTestId('script-preview')).toHaveTextContent('"autoDetect":false')
     expect(screen.getByText('地区识别已关闭：4 个已启用的地区网站分组不会匹配地区节点，将使用默认节点。')).toBeVisible()
+
+    await user.click(screen.getByText('过滤高倍率节点'))
+    expect(screen.getByRole('checkbox', { name: '过滤高倍率节点' })).not.toBeChecked()
+    expect(screen.getByTestId('script-preview')).toHaveTextContent('"excludeHighPercentage":false')
   })
 
   it('switches runtime modes and resets only after a confirmation dialog', async () => {

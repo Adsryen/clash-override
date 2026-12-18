@@ -1792,11 +1792,11 @@ function App() {
               </Tag>
             </div>
             <div className="stack gap-12">
-              <div className="detect-row">
-                <div>
+              <label className="detect-row">
+                <span className="detect-copy">
                   <strong>自动识别地区节点</strong>
-                  <p className="muted small">按节点名称与关键词识别所属地区。关闭后，地区分组不会匹配地区节点，将使用默认节点。</p>
-                </div>
+                  <span className="muted small detect-desc">按节点名称与关键词识别所属地区。关闭后，地区分组不会匹配地区节点，将使用默认节点。</span>
+                </span>
                 <span className="switch-wrap">
                   <input
                     type="checkbox"
@@ -1815,12 +1815,12 @@ function App() {
                   />
                   <span className="switch" aria-hidden="true" />
                 </span>
-              </div>
-              <div className="detect-row">
-                <div>
+              </label>
+              <label className="detect-row">
+                <span className="detect-copy">
                   <strong>过滤高倍率节点</strong>
-                  <p className="muted small">倍率高于 1.0x 的节点不进入地区分组。关闭后，高倍率节点也可能被选中。</p>
-                </div>
+                  <span className="muted small detect-desc">倍率高于 1.0x 的节点不进入地区分组。关闭后，高倍率节点也可能被选中。</span>
+                </span>
                 <span className="switch-wrap">
                   <input
                     type="checkbox"
@@ -1839,7 +1839,7 @@ function App() {
                   />
                   <span className="switch" aria-hidden="true" />
                 </span>
-              </div>
+              </label>
             </div>
             {!detection.autoDetect && (
               <p className="notice notice--warning">

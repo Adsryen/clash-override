@@ -109,6 +109,30 @@ test('keeps the source rule management view usable on mobile without overflow', 
   await page.screenshot({ path: '../.github/screenshots/generator-mobile.png', fullPage: true })
 })
 
+test('toggles the region detection switches from the visible slider area', async ({ page }) => {
+  await page.getByRole('button', { name: '地区偏好' }).click()
+  const autoDetect = page.getByRole('checkbox', { name: '自动识别地区节点' })
+  await expect(autoDetect).toBeChecked()
+
+  const autoRow = page.locator('.detect-row').first()
+  await autoRow.scrollIntoViewIfNeeded()
+  const autoBox = await autoRow.boundingBox()
+  if (!autoBox) throw new Error('自动识别地区节点行不可见')
+  await page.mouse.click(autoBox.x + autoBox.width - 30, autoBox.y + 18)
+
+  await expect(autoDetect).not.toBeChecked()
+  await expect(
+    page.getByText('地区识别已关闭：4 个已启用的地区网站分组不会匹配地区节点，将使用默认节点。'),
+  ).toBeVisible()
+
+  const filterRow = page.locator('.detect-row').nth(1)
+  await filterRow.scrollIntoViewIfNeeded()
+  const filterBox = await filterRow.boundingBox()
+  if (!filterBox) throw new Error('过滤高倍率节点行不可见')
+  await page.mouse.click(filterBox.x + filterBox.width - 30, filterBox.y + 18)
+  await expect(page.getByRole('checkbox', { name: '过滤高倍率节点' })).not.toBeChecked()
+})
+
 test('tests and publishes to a user-owned WebDAV without CORS errors', async ({ page }) => {
   const uploadUrl = 'https://openlist.example.com/dav/clash-override/global_script.js'
   const readUrl = 'https://openlist.example.com/p/clash-override/global_script.js'

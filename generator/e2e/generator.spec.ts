@@ -13,6 +13,16 @@ async function clickVisualToggle(page: Page, checkboxName: string): Promise<void
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.route('https://abacus.jasoncameron.dev/**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ value: 1234 }),
+    })
+  })
   await page.goto('/clash-override/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
@@ -21,6 +31,7 @@ test.beforeEach(async ({ page }) => {
 test('loads the V2 workbench and manages a built-in source rule', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.getByRole('heading', { name: '概览', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('visit-count')).toContainText('1,234')
   await expect(page.getByRole('button', { name: '脚本内容' })).toHaveCount(0)
   await page.getByRole('button', { name: '规则', exact: true }).click()
   await page.getByRole('button', { name: '打开脚本预览' }).click()

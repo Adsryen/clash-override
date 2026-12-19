@@ -35,6 +35,7 @@ import {
 import { parseConfigFile, serializeConfigFile } from './domain/config-file'
 import { minifyGeneratedScript } from './domain/minify'
 import { parseGeneratedScript, renderScript } from './domain/script'
+import { countSiteVisit } from './domain/visit-counter'
 import {
   deletePreset,
   loadWorkspace,
@@ -529,6 +530,7 @@ function App() {
   const [guideOpen, setGuideOpen] = useState(false)
   const [minifiedStats, setMinifiedStats] = useState<{ size: number; reduction: number } | null>(null)
   const [isMinifying, setIsMinifying] = useState(false)
+  const [visitCount, setVisitCount] = useState<number | null>(null)
 
   const [webdav, setWebdav] = useState<WebDavSavedConfig | null>(() => loadWebDavConfig())
   const [webdavForm, setWebdavForm] = useState<WebDavFormValues>(() => {
@@ -1199,6 +1201,21 @@ function App() {
     }
   }, [])
 
+  useEffect(() => {
+    let cancelled = false
+    countSiteVisit()
+      .then((count) => {
+        if (!cancelled) setVisitCount(count)
+      })
+      .catch(() => {
+        // The visit counter is optional; a blocked third-party request must not
+        // interfere with the workbench.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const presetNameTrimmed = presetName.trim()
   const presetNameLength = presetName.length
   const canSavePreset = presetNameTrimmed.length > 0 && presetNameLength <= 24
@@ -1238,6 +1255,17 @@ function App() {
 
   const pageTag = (() => {
     switch (activeSection) {
+      case 'overview':
+        return visitCount === null ? null : (
+          <span
+            className="tag tag--neutral visit-counter"
+            data-testid="visit-count"
+            title="累计访问人次来自 Abacus，同一浏览器会话只计一次；不会读取配置、预设或凭据。"
+          >
+            <span className="dot dot--accent" aria-hidden="true" />
+            累计访问 <strong>{visitCount.toLocaleString('zh-CN')}</strong> 人次
+          </span>
+        )
       case 'sites':
         return <Tag tone="accent">{enabledSiteCount} / {siteRuleOptionKeys.length} 已启用</Tag>
       case 'regions':
@@ -1357,7 +1385,7 @@ function App() {
             <span className="dot dot--accent" aria-hidden="true" />
             <strong>仅保存在此浏览器</strong>
             <span>
-              配置、预设与凭据不会上传到我们的服务器；只有点击“发布”时，脚本才会写入你的 WebDAV。
+              配置、预设与凭据不会上传到我们的服务器；只有点击“发布”时，脚本才会写入你的 WebDAV。访问计数使用 Abacus，仅统计页面访问人次。
             </span>
           </div>
           <div className="row gap-12 wrap align-center">
@@ -3081,7 +3109,10 @@ function App() {
             PRIVACY
           </span>
           <strong>仅保存在此浏览器</strong>
-          <span>配置、预设与凭据不会上传到我们的服务器。</span>
+          <span className="privacy-copy">配置、预设与凭据不会上传到我们的服务器。</span>
+          <span className="privacy-note">
+            访问计数使用 Abacus，仅统计页面访问人次，不读取配置、预设或凭据。
+          </span>
         </div>
       </aside>
 

@@ -6,6 +6,7 @@ import { defaultGeneratorConfig } from './domain/config'
 import { serializeConfigFile } from './domain/config-file'
 import { renderScript } from './domain/script'
 import { generatorWorkspaceStorageKey } from './domain/storage'
+import { resetVisitCounterForTests } from './domain/visit-counter'
 import { webdavStorageKey } from './domain/webdav'
 
 const createObjectUrl = vi.fn(() => 'blob:generated-script')
@@ -50,6 +51,8 @@ async function fillWebdavForm(user: ReturnType<typeof userEvent.setup>) {
 describe('App', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
+    resetVisitCounterForTests()
     createObjectUrl.mockClear()
     revokeObjectUrl.mockClear()
     anchorClick.mockClear()
@@ -59,6 +62,18 @@ describe('App', () => {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
     })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes('abacus.jasoncameron.dev')) {
+          return new Response(JSON.stringify({ value: 1024 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        throw new TypeError(`Unexpected fetch: ${String(input)}`)
+      }),
+    )
   })
 
   afterEach(() => {
@@ -95,6 +110,14 @@ describe('App', () => {
     expect(navigation.getByRole('button', { name: '地区偏好' })).toHaveTextContent('4')
     expect(navigation.getByRole('button', { name: '规则' })).toHaveTextContent('6')
     expect(navigation.getByRole('button', { name: '规则集' })).toHaveTextContent('1')
+  })
+
+  it('shows the cumulative visit count from the external counter', async () => {
+    render(<App />)
+
+    await waitFor(() => expect(screen.getByTestId('visit-count')).toHaveTextContent('1,024'))
+    expect(screen.getByTestId('visit-count')).toHaveTextContent('累计访问 1,024 人次')
+    expect(screen.getByTestId('visit-count').getAttribute('title')).toContain('Abacus')
   })
 
   it('updates the generated preview when a service switch changes', async () => {
@@ -479,7 +502,13 @@ describe('App', () => {
   it('tests and publishes the script to WebDAV and persists the connection', async () => {
     const user = userEvent.setup()
     const script = renderScript(defaultGeneratorConfig)
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      if (String(input).includes('abacus.jasoncameron.dev')) {
+        return new Response(JSON.stringify({ value: 1024 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
       if (init.method === 'PUT') return new Response(null, { status: 201 })
       return new Response(script, {
         status: 200,
@@ -494,9 +523,12 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: '测试并发布' }))
 
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('连接成功'))
-    expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'PUT', body: script })
-    expect(fetchMock.mock.calls[1][0]).toBe(readUrl)
+    const davCalls = fetchMock.mock.calls.filter(([input]) =>
+      String(input).startsWith('https://openlist.example.com'),
+    )
+    expect(davCalls).toHaveLength(2)
+    expect(davCalls[0][1]).toMatchObject({ method: 'PUT', body: script })
+    expect(davCalls[1][0]).toBe(readUrl)
     expect(screen.getByText('已连接并已发布')).toBeVisible()
     expect(screen.getByText(readUrl)).toBeVisible()
     expect(JSON.parse(localStorage.getItem(webdavStorageKey) ?? '{}')).toMatchObject({
@@ -510,7 +542,15 @@ describe('App', () => {
 
   it('shows field-level authentication errors when WebDAV rejects credentials', async () => {
     const user = userEvent.setup()
-    const fetchMock = vi.fn(async () => new Response(null, { status: 401 }))
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('abacus.jasoncameron.dev')) {
+        return new Response(JSON.stringify({ value: 1024 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(null, { status: 401 })
+    })
     vi.stubGlobal('fetch', fetchMock)
     render(<App />)
 
@@ -519,7 +559,11 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: '测试并发布' }))
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('认证失败（401）'))
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(
+      fetchMock.mock.calls.filter(([input]) =>
+        String(input).startsWith('https://openlist.example.com'),
+      ),
+    ).toHaveLength(1)
     expect(screen.getAllByText(/认证失败（401）/).length).toBeGreaterThan(1)
     expect(localStorage.getItem(webdavStorageKey)).toBeNull()
   })

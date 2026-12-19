@@ -517,10 +517,17 @@ p {
   font-weight: 600;
 }
 
-.privacy-card > span:last-child {
+.privacy-card .privacy-copy {
   color: var(--preview-status);
   font-size: 10.5px;
   line-height: 1.55;
+}
+
+.privacy-card .privacy-note {
+  margin-top: 2px;
+  color: var(--preview-muted);
+  font-size: 9.2px;
+  line-height: 1.5;
 }
 
 /* Top utilities */
@@ -820,6 +827,18 @@ p {
 
 .tag--dark .dot {
   background: var(--focus);
+}
+
+.visit-counter {
+  gap: 5px;
+  font-weight: 500;
+}
+
+.visit-counter strong {
+  color: var(--heading-strong);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 /* Buttons */
